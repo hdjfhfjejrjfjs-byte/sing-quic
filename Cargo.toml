@@ -1,0 +1,30 @@
+[package]
+name = "sing-quic"
+version = "0.8.0"
+edition = "2024"
+description = "Pure-Rust Tokio async QUIC transport, Brutal congestion control, Salamander/Gecko/XPlus codecs, Hysteria v1/v2, Realm STUN/punching, and TUIC v5"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+sing = { git = "https://github.com/hdjfhfjejrjfjs-byte/sing.git", branch = "v5" }
+async-trait = "0.1"
+blake2 = "0.10"
+bytes = "1"
+hex = "0.4"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+parking_lot = "0.12"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+quinn-proto = { version = "0.11", default-features = false, features = ["rustls-ring"] }
+rand = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1.43", features = ["rt", "net", "sync", "time", "io-util", "macros"] }
+
+[dev-dependencies]
+rcgen = "0.13"
+tokio = { version = "1.43", features = ["full", "test-util"] }
