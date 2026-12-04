@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use quinn::{EndpointConfig, VarInt};
 use sing::{ArcPacketConn, BoxStream, CancelToken, Dialer, Socksaddr};
 
+use crate::error::wrap_quic_connection_error;
 use crate::hysteria2::QuicServerHandler;
 use crate::socket::{
     DEFAULT_CONN_RECEIVE_WINDOW, DEFAULT_KEEP_ALIVE_PERIOD, DEFAULT_MAX_IDLE_TIMEOUT,
@@ -110,7 +111,7 @@ impl QuicTransportClient {
         let (send, recv) = conn
             .open_bi()
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+            .map_err(wrap_quic_connection_error)?;
         Ok(Box::new(QuicBiStream::new(
             send,
             recv,

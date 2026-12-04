@@ -20,6 +20,7 @@
 
 pub mod codec;
 pub mod congestion;
+pub mod error;
 pub mod h3_lite;
 pub mod hysteria;
 pub mod hysteria2;
@@ -34,6 +35,11 @@ pub use codec::{
 };
 pub use congestion::{
     BrutalRateHandle, CongestionName, MBPS_TO_BPS, MIN_SPEED_BPS, SwitchableBrutalFactory,
+};
+pub use error::{
+    H3_ERR_NO_ERROR, H3_ERR_REQUEST_CANCELLED, QuicClosedError, is_benign_connection_close,
+    is_benign_h3_error_code, is_quic_closed_error, is_quic_eof_error, wrap_quic_connection_error,
+    wrap_quic_io_error, wrap_quic_read_error, wrap_quic_read_poll, wrap_quic_write_error,
 };
 pub use hysteria::{
     HYSTERIA_DEFAULT_ALPN, HysteriaClient, HysteriaClientOptions, HysteriaService,

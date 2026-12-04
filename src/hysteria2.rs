@@ -24,6 +24,7 @@ use crate::codec::{
     append_vstring, read_varint, read_varint_async, read_vstring, read_vstring_async, varint_len,
 };
 use crate::congestion::{BrutalRateHandle, SwitchableBrutalFactory};
+use crate::error::wrap_quic_connection_error;
 use crate::h3_lite::{
     H3_FRAME_HEADERS, H3Request, H3Response, open_h3_control_stream,
     read_h3_request_after_headers_type, read_h3_response, spawn_h3_uni_drain, write_h3_request,
@@ -570,7 +571,7 @@ impl Hysteria2Client {
         let (mut auth_send, mut auth_recv) = quic_conn
             .open_bi()
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+            .map_err(wrap_quic_connection_error)?;
         let auth_req = H3Request {
             method: "POST".to_string(),
             scheme: "https".to_string(),
@@ -661,7 +662,7 @@ impl Hysteria2Client {
             .quic_conn
             .open_bi()
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+            .map_err(wrap_quic_connection_error)?;
         Ok(Box::new(Hy2ClientStream {
             send,
             recv,

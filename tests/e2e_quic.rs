@@ -8,12 +8,14 @@ use parking_lot::Mutex;
 use sing::tls::{RustlsClientConnector, RustlsServerAcceptor, TlsClientOptions, TlsServerOptions};
 use sing::{ArcPacketConn, BoxStream, CancelToken, Dialer, PacketBuf, Socksaddr, SystemDialer};
 use sing_quic::{
-    GeckoCodec, Hysteria2Client, Hysteria2ClientOptions, Hysteria2Obfs, Hysteria2Service,
-    Hysteria2ServiceOptions, HysteriaClient, HysteriaClientOptions, HysteriaService,
-    HysteriaServiceOptions, PacketCodec, PunchMetadata, QuicOptions, QuicServerHandler,
-    QuicTransportClient, QuicTransportServer, SalamanderCodec, StaticMasquerade, StunMessage,
-    TuicClient, TuicClientOptions, TuicService, TuicServiceOptions, XPlusCodec,
-    candidate_punch_addrs, parse_sse_punch_block, punch_peer,
+    GeckoCodec, H3_ERR_NO_ERROR, H3_ERR_REQUEST_CANCELLED, Hysteria2Client, Hysteria2ClientOptions,
+    Hysteria2Obfs, Hysteria2Service, Hysteria2ServiceOptions, HysteriaClient,
+    HysteriaClientOptions, HysteriaService, HysteriaServiceOptions, PacketCodec, PunchMetadata,
+    QuicOptions, QuicServerHandler, QuicTransportClient, QuicTransportServer, SalamanderCodec,
+    StaticMasquerade, StunMessage, TuicClient, TuicClientOptions, TuicService, TuicServiceOptions,
+    XPlusCodec, candidate_punch_addrs, is_quic_closed_error, is_quic_eof_error,
+    parse_sse_punch_block, punch_peer, wrap_quic_connection_error, wrap_quic_io_error,
+    wrap_quic_read_error, wrap_quic_write_error,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UdpSocket;
@@ -508,4 +510,60 @@ async fn test_h_realm_stun_symmetric_nat_punch_and_sse() {
     assert_eq!(parsed.metadata, meta);
     assert_eq!(parsed.addresses, vec!["127.0.0.1:9999".parse().unwrap()]);
     cancel.cancel();
+}
+
+#[test]
+fn test_quic_error_wrapping_parity() {
+    // 1. Local stream code-0 close (`ReadError::ClosedStream`) -> clean EOF (`None`) or `is_quic_eof_error`
+    assert!(wrap_quic_read_error(quinn::ReadError::ClosedStream).is_none());
+    let local_read_io = wrap_quic_io_error(io::Error::from(quinn::ReadError::ClosedStream));
+    assert!(is_quic_closed_error(&local_read_io));
+    assert!(is_quic_eof_error(&local_read_io));
+
+    // 2. Remote raw stream reset code 0 is NOT local EOF and NOT benign H3 close
+    let remote_reset0 = wrap_quic_read_error(quinn::ReadError::Reset(0u32.into())).unwrap();
+    assert!(!is_quic_closed_error(&remote_reset0));
+    assert!(!is_quic_eof_error(&remote_reset0));
+
+    // 3. HTTP/3 `H3_NO_ERROR` (0x100) and `H3_REQUEST_CANCELLED` (0x10c) -> benign close (`!is_eof`)
+    for code in [H3_ERR_NO_ERROR, H3_ERR_REQUEST_CANCELLED] {
+        let h3_r = wrap_quic_read_error(quinn::ReadError::Reset(
+            quinn::VarInt::from_u64(code).unwrap(),
+        ))
+        .unwrap();
+        assert!(is_quic_closed_error(&h3_r));
+        assert!(!is_quic_eof_error(&h3_r));
+
+        let h3_w = wrap_quic_write_error(quinn::WriteError::Stopped(
+            quinn::VarInt::from_u64(code).unwrap(),
+        ));
+        assert!(is_quic_closed_error(&h3_w));
+        assert!(!is_quic_eof_error(&h3_w));
+    }
+
+    // 4. Connection close classification: `LocallyClosed`, `NO_ERROR`, and app code `0` are benign;
+    //    `TimedOut` and non-zero application/transport errors pass through unwrapped.
+    let benign_local = wrap_quic_connection_error(quinn::ConnectionError::LocallyClosed);
+    assert!(is_quic_closed_error(&benign_local));
+    assert!(!is_quic_eof_error(&benign_local));
+
+    let benign_app0 = wrap_quic_connection_error(quinn::ConnectionError::ApplicationClosed(
+        quinn::ApplicationClose {
+            error_code: 0u32.into(),
+            reason: bytes::Bytes::new(),
+        },
+    ));
+    assert!(is_quic_closed_error(&benign_app0));
+
+    let real_app42 = wrap_quic_connection_error(quinn::ConnectionError::ApplicationClosed(
+        quinn::ApplicationClose {
+            error_code: 42u32.into(),
+            reason: bytes::Bytes::from_static(b"fatal"),
+        },
+    ));
+    assert!(!is_quic_closed_error(&real_app42));
+
+    let timeout_err = wrap_quic_connection_error(quinn::ConnectionError::TimedOut);
+    assert_eq!(timeout_err.kind(), io::ErrorKind::TimedOut);
+    assert!(!is_quic_closed_error(&timeout_err));
 }

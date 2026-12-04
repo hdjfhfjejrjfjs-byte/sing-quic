@@ -17,6 +17,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::mpsc;
 
 use crate::codec::PacketCodec;
+use crate::error::{wrap_quic_io_error, wrap_quic_read_poll};
 
 pub const DEFAULT_STREAM_RECEIVE_WINDOW: u64 = 8 * 1024 * 1024;
 pub const DEFAULT_CONN_RECEIVE_WINDOW: u64 = 20 * 1024 * 1024;
@@ -530,7 +531,7 @@ impl AsyncRead for QuicBiStream {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.recv).poll_read(cx, buf)
+        wrap_quic_read_poll(Pin::new(&mut self.recv).poll_read(cx, buf))
     }
 }
 
@@ -540,15 +541,15 @@ impl AsyncWrite for QuicBiStream {
         cx: &mut Context<'_>,
         data: &[u8],
     ) -> Poll<io::Result<usize>> {
-        AsyncWrite::poll_write(Pin::new(&mut self.send), cx, data)
+        AsyncWrite::poll_write(Pin::new(&mut self.send), cx, data).map_err(wrap_quic_io_error)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        AsyncWrite::poll_flush(Pin::new(&mut self.send), cx)
+        AsyncWrite::poll_flush(Pin::new(&mut self.send), cx).map_err(wrap_quic_io_error)
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        AsyncWrite::poll_shutdown(Pin::new(&mut self.send), cx)
+        AsyncWrite::poll_shutdown(Pin::new(&mut self.send), cx).map_err(wrap_quic_io_error)
     }
 }
 

@@ -8,6 +8,7 @@ use std::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::codec::{append_varint, read_varint_async};
+use crate::error::wrap_quic_connection_error;
 
 pub const H3_STREAM_TYPE_CONTROL: u64 = 0x00;
 pub const H3_STREAM_TYPE_QPACK_ENCODER: u64 = 0x02;
@@ -63,7 +64,7 @@ pub async fn open_h3_control_stream(conn: &quinn::Connection) -> io::Result<quin
     let mut ctrl = conn
         .open_uni()
         .await
-        .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+        .map_err(wrap_quic_connection_error)?;
 
     let mut settings_payload = Vec::with_capacity(16);
     append_varint(&mut settings_payload, SETTINGS_QPACK_MAX_TABLE_CAPACITY)?;

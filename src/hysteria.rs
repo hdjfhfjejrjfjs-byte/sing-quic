@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 
 use crate::codec::{PacketCodec, XPlusCodec};
 use crate::congestion::{BrutalRateHandle, MIN_SPEED_BPS, SwitchableBrutalFactory};
+use crate::error::wrap_quic_connection_error;
 use crate::hysteria2::QuicServerHandler;
 use crate::socket::{
     DEFAULT_CONN_RECEIVE_WINDOW, DEFAULT_KEEP_ALIVE_PERIOD, DEFAULT_MAX_IDLE_TIMEOUT,
@@ -556,7 +557,7 @@ impl HysteriaClient {
         let (mut ctrl_send, mut ctrl_recv) = quic_conn
             .open_bi()
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+            .map_err(wrap_quic_connection_error)?;
         write_client_hello(
             &mut ctrl_send,
             self.opts.send_bps,
@@ -626,7 +627,7 @@ impl HysteriaClient {
             .quic_conn
             .open_bi()
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+            .map_err(wrap_quic_connection_error)?;
         Ok(Box::new(Hy1ClientStream {
             send,
             recv,
@@ -657,7 +658,7 @@ impl HysteriaClient {
             .quic_conn
             .open_bi()
             .await
-            .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))?;
+            .map_err(wrap_quic_connection_error)?;
         let req_wire = encode_client_request(true, &destination.host_str(), destination.port, &[]);
         send.write_all(&req_wire).await?;
         send.flush().await?;

@@ -395,7 +395,7 @@ impl ServerPunchInterceptor {
         let this = Arc::clone(self);
         Arc::new(move |wire: &[u8], peer: SocketAddr| -> bool {
             let guard = this.active.lock();
-            for (_, (meta, tx)) in guard.iter() {
+            for (meta, tx) in guard.values() {
                 if let Ok(ptype) = decode_punch_packet(wire, meta) {
                     let _ = tx.try_send(PunchResult {
                         peer_addr: peer,
